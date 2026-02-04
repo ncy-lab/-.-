@@ -1,0 +1,240 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>中國氣候記憶挑戰</title>
+    <script src="https://unpkg.com/react@18/umd/react.production.min.js"></script>
+    <script src="https://unpkg.com/react-dom@18/umd/react-dom.production.min.js"></script>
+    <script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://unpkg.com/lucide@latest"></script>
+    <style>
+        .perspective-1000 { perspective: 1000px; }
+        .backface-hidden { backface-visibility: hidden; }
+        .preserve-3d { transform-style: preserve-3d; }
+    </style>
+</head>
+<body class="bg-slate-50">
+    <div id="root"></div>
+
+    <script type="text/babel">
+        const { useState, useEffect } = React;
+
+        // --- 遊戲資料 ---
+        const GAME_DATA = [
+            { id: 'northwest', pairId: 1, type: 'region', content: '西北地區', icon: '🐫', color: 'bg-yellow-100 border-yellow-500 text-yellow-800' },
+            { id: 'northwest', pairId: 1, type: 'desc', content: '深居內陸，乾旱少雨，溫差大', icon: '☀️', color: 'bg-yellow-100 border-yellow-500 text-yellow-800' },
+            { id: 'tibet', pairId: 2, type: 'region', content: '青藏地區', icon: '🏔️', color: 'bg-purple-100 border-purple-500 text-purple-800' },
+            { id: 'tibet', pairId: 2, type: 'desc', content: '海拔高，高寒缺氧，空氣稀薄', icon: '❄️', color: 'bg-purple-100 border-purple-500 text-purple-800' },
+            { id: 'south', pairId: 3, type: 'region', content: '南方地區', icon: '🍚', color: 'bg-green-100 border-green-500 text-green-800' },
+            { id: 'south', pairId: 3, type: 'desc', content: '亞熱帶/熱帶季風，夏季高溫多雨', icon: '🌧️', color: 'bg-green-100 border-green-500 text-green-800' },
+            { id: 'north', pairId: 4, type: 'region', content: '華北地區', icon: '🌾', color: 'bg-orange-100 border-orange-500 text-orange-800' },
+            { id: 'north', pairId: 4, type: 'desc', content: '溫帶季風，四季分明，冬季寒冷乾燥', icon: '🍂', color: 'bg-orange-100 border-orange-500 text-orange-800' },
+            { id: 'northeast', pairId: 5, type: 'region', content: '東北地區', icon: '🌽', color: 'bg-blue-100 border-blue-500 text-blue-800' },
+            { id: 'northeast', pairId: 5, type: 'desc', content: '緯度高，冬季漫長嚴寒，有黑土', icon: '⛄', color: 'bg-blue-100 border-blue-500 text-blue-800' },
+            { id: 'boundary', pairId: 6, type: 'region', content: '秦嶺-淮河線', icon: '📏', color: 'bg-red-100 border-red-500 text-red-800' },
+            { id: 'boundary', pairId: 6, type: 'desc', content: '800mm等降水量線，南北方分界', icon: '💧', color: 'bg-red-100 border-red-500 text-red-800' },
+        ];
+
+        function ClimateMemoryGame() {
+            const [cards, setCards] = useState([]);
+            const [flippedIndices, setFlippedIndices] = useState([]);
+            const [matchedIds, setMatchedIds] = useState([]);
+            const [moves, setMoves] = useState(0);
+            const [timer, setTimer] = useState(0);
+            const [gameStatus, setGameStatus] = useState('idle');
+            const [feedback, setFeedback] = useState(null);
+            const [leaderboard, setLeaderboard] = useState([]);
+            const [showLeaderboard, setShowLeaderboard] = useState(false);
+            const [playerName, setPlayerName] = useState('');
+            const [scoreSubmitted, setScoreSubmitted] = useState(false);
+
+            useEffect(() => {
+                initGame();
+                const savedLeaderboard = localStorage.getItem('climate_memory_leaderboard');
+                if (savedLeaderboard) setLeaderboard(JSON.parse(savedLeaderboard));
+            }, []);
+
+            useEffect(() => {
+                let interval;
+                if (gameStatus === 'playing') {
+                    interval = setInterval(() => setTimer(prev => prev + 1), 1000);
+                }
+                return () => clearInterval(interval);
+            }, [gameStatus]);
+
+            // 每次渲染後確保圖標顯示
+            useEffect(() => {
+                if (window.lucide) window.lucide.createIcons();
+            });
+
+            const initGame = () => {
+                const shuffled = [...GAME_DATA]
+                    .sort(() => Math.random() - 0.5)
+                    .map((card, index) => ({ ...card, uniqueId: index }));
+                setCards(shuffled);
+                setFlippedIndices([]);
+                setMatchedIds([]);
+                setMoves(0);
+                setTimer(0);
+                setGameStatus('playing');
+                setFeedback(null);
+                setScoreSubmitted(false);
+                setPlayerName('');
+            };
+
+            const handleCardClick = (index) => {
+                if (gameStatus !== 'playing' || flippedIndices.length >= 2 || flippedIndices.includes(index) || matchedIds.includes(cards[index].id)) return;
+
+                const newFlipped = [...flippedIndices, index];
+                setFlippedIndices(newFlipped);
+
+                if (newFlipped.length === 2) {
+                    setMoves(prev => prev + 1);
+                    const card1 = cards[newFlipped[0]];
+                    const card2 = cards[newFlipped[1]];
+
+                    if (card1.id === card2.id) {
+                        setFeedback('match');
+                        setTimeout(() => {
+                            setMatchedIds(prev => [...prev, card1.id]);
+                            setFlippedIndices([]);
+                            setFeedback(null);
+                            if (matchedIds.length + 1 === GAME_DATA.length / 2) setGameStatus('won');
+                        }, 800);
+                    } else {
+                        setFeedback('miss');
+                        setTimeout(() => {
+                            setFlippedIndices([]);
+                            setFeedback(null);
+                        }, 1200);
+                    }
+                }
+            };
+
+            const handleSubmitScore = (e) => {
+                e.preventDefault();
+                if (!playerName.trim()) return;
+                const newEntry = { name: playerName, time: timer, moves, date: new Date().toLocaleDateString() };
+                const newLb = [...leaderboard, newEntry].sort((a,b) => a.time === b.time ? a.moves - b.moves : a.time - b.time).slice(0, 10);
+                setLeaderboard(newLb);
+                localStorage.setItem('climate_memory_leaderboard', JSON.stringify(newLb));
+                setScoreSubmitted(true);
+                setShowLeaderboard(true);
+            };
+
+            const formatTime = (s) => `${Math.floor(s/60)}:${(s%60).toString().padStart(2, '0')}`;
+
+            return (
+                <div className="min-h-screen p-4 flex flex-col items-center">
+                    <header className="w-full max-w-4xl flex flex-col md:flex-row justify-between items-center mb-6 bg-white p-4 rounded-xl shadow-md border border-slate-200">
+                        <div className="flex items-center gap-3 mb-4 md:mb-0">
+                            <div className="bg-blue-100 p-2 rounded-lg text-blue-600"><i data-lucide="brain"></i></div>
+                            <div>
+                                <h1 className="text-xl md:text-2xl font-bold">中國氣候記憶挑戰</h1>
+                                <p className="text-xs text-slate-500">配對地區與氣候，挑戰最快速度！</p>
+                            </div>
+                        </div>
+                        <div className="flex gap-2 items-center text-sm font-medium">
+                            <div className="flex items-center gap-2 bg-slate-100 px-3 py-1.5 rounded-full"><i data-lucide="timer" className="w-4 h-4"></i> {formatTime(timer)}</div>
+                            <div className="flex items-center gap-2 bg-slate-100 px-3 py-1.5 rounded-full"><i data-lucide="hash" className="w-4 h-4"></i> {moves} 步</div>
+                            <button onClick={() => setShowLeaderboard(true)} className="flex items-center gap-1 bg-yellow-100 text-yellow-800 px-3 py-1.5 rounded-full border border-yellow-300"><i data-lucide="trophy" className="w-4 h-4"></i> 龍虎榜</button>
+                            <button onClick={initGame} className="flex items-center gap-1 bg-blue-600 text-white px-3 py-1.5 rounded-full hover:bg-blue-700"><i data-lucide="refresh-cw" className="w-4 h-4"></i> 重來</button>
+                        </div>
+                    </header>
+
+                    <main className="relative w-full max-w-4xl">
+                        {feedback && (
+                            <div className="absolute inset-0 flex items-center justify-center z-20 pointer-events-none">
+                                <div className={`${feedback === 'match' ? 'bg-green-500' : 'bg-red-500'} text-white p-4 rounded-full shadow-2xl flex items-center gap-2 animate-bounce`}>
+                                    <i data-lucide={feedback === 'match' ? 'check' : 'x'}></i>
+                                    <span className="text-xl font-bold">{feedback === 'match' ? '配對成功！' : '不對喔...'}</span>
+                                </div>
+                            </div>
+                        )}
+
+                        <div className="grid grid-cols-3 md:grid-cols-4 gap-3 md:gap-4 perspective-1000">
+                            {cards.map((card, index) => {
+                                const isFlipped = flippedIndices.includes(index) || matchedIds.includes(card.id);
+                                const isMatched = matchedIds.includes(card.id);
+                                return (
+                                    <div key={card.uniqueId} onClick={() => handleCardClick(index)} 
+                                         className="relative h-32 md:h-40 cursor-pointer transition-all duration-500 transform preserve-3d"
+                                         style={{ transform: isFlipped ? 'rotateY(180deg)' : 'rotateY(0deg)' }}>
+                                        <div className="absolute inset-0 backface-hidden bg-slate-800 rounded-xl flex items-center justify-center">
+                                            <i data-lucide="help-circle" className="text-slate-500 w-8 h-8"></i>
+                                        </div>
+                                        <div className={`absolute inset-0 backface-hidden rounded-xl shadow-lg border-b-4 flex flex-col items-center justify-center p-2 text-center select-none ${isMatched ? card.color : 'bg-white border-slate-200'}`} style={{ transform: 'rotateY(180deg)' }}>
+                                            <div className="text-2xl md:text-3xl mb-1">{card.icon}</div>
+                                            <div className={`font-bold leading-tight ${card.content.length > 8 ? 'text-xs' : 'text-sm'}`}>{card.content}</div>
+                                        </div>
+                                    </div>
+                                );
+                            })}
+                        </div>
+                    </main>
+
+                    {gameStatus === 'won' && !showLeaderboard && (
+                        <div className="fixed inset-0 bg-black/60 z-50 flex items-center justify-center p-4 backdrop-blur-sm">
+                            <div className="bg-white rounded-2xl p-6 md:p-8 max-w-sm w-full text-center shadow-2xl border-4 border-blue-400">
+                                <i data-lucide="trophy" className="w-16 h-16 text-yellow-500 mx-auto mb-4"></i>
+                                <h2 className="text-2xl font-bold mb-2">挑戰成功！</h2>
+                                <div className="flex justify-center gap-4 mb-6 bg-slate-50 p-4 rounded-xl">
+                                    <div className="text-center"><div className="text-xs text-slate-400">總耗時</div><div className="text-2xl font-mono font-bold text-blue-600">{formatTime(timer)}</div></div>
+                                    <div className="text-center"><div className="text-xs text-slate-400">步數</div><div className="text-2xl font-mono font-bold text-blue-600">{moves}</div></div>
+                                </div>
+                                {!scoreSubmitted ? (
+                                    <form onSubmit={handleSubmitScore}>
+                                        <input type="text" value={playerName} onChange={e => setPlayerName(e.target.value)} placeholder="輸入名字" maxLength={10} className="w-full p-2 border-2 rounded-xl mb-4 text-center" required />
+                                        <button type="submit" className="w-full bg-blue-600 text-white font-bold py-3 rounded-xl hover:bg-blue-700">登錄成績</button>
+                                    </form>
+                                ) : <div className="text-green-600 font-bold mb-4">成績已保存！</div>}
+                                <button onClick={() => setShowLeaderboard(true)} className="mt-4 text-slate-500 text-sm">查看排行榜 →</button>
+                            </div>
+                        </div>
+                    )}
+
+                    {showLeaderboard && (
+                        <div className="fixed inset-0 bg-black/60 z-50 flex items-center justify-center p-4 backdrop-blur-sm">
+                            <div className="bg-white rounded-2xl w-full max-w-md shadow-2xl flex flex-col max-h-[80vh]">
+                                <div className="p-4 border-b flex justify-between items-center bg-blue-50 rounded-t-2xl">
+                                    <h2 className="text-xl font-bold flex items-center gap-2"><i data-lucide="trophy" className="text-yellow-600"></i> 龍虎榜</h2>
+                                    <button onClick={() => setShowLeaderboard(false)} className="p-1 hover:bg-slate-200 rounded"><i data-lucide="x"></i></button>
+                                </div>
+                                <div className="overflow-y-auto p-4">
+                                    {leaderboard.length === 0 ? <p className="text-center py-10 text-slate-400">暫無數據，快來挑戰！</p> : (
+                                        <table className="w-full text-left">
+                                            <thead><tr className="text-slate-500 text-xs border-b"><th>排名</th><th>挑戰者</th><th>時間</th><th>日期</th></tr></thead>
+                                            <tbody>
+                                                {leaderboard.map((e, i) => (
+                                                    <tr key={i} className="border-b h-12">
+                                                        <td className="font-bold">{i+1}</td>
+                                                        <td className="font-medium">{e.name}</td>
+                                                        <td className="text-blue-600 font-mono">{formatTime(e.time)}</td>
+                                                        <td className="text-xs text-slate-400">{e.date.slice(5)}</td>
+                                                    </tr>
+                                                ))}
+                                            </tbody>
+                                        </table>
+                                    )}
+                                </div>
+                                <div className="p-4 bg-slate-50 border-t rounded-b-2xl">
+                                    <button onClick={() => { setShowLeaderboard(false); if(gameStatus === 'won') initGame(); }} className="w-full bg-blue-600 text-white font-bold py-3 rounded-xl hover:bg-blue-700">關閉</button>
+                                </div>
+                            </div>
+                        </div>
+                    )}
+
+                    <footer className="mt-8 text-center text-slate-400 text-sm">
+                        點擊卡片翻開，找出所有對應的地區與氣候特徵。
+                    </footer>
+                </div>
+            );
+        }
+
+        const root = ReactDOM.createRoot(document.getElementById('root'));
+        root.render(<ClimateMemoryGame />);
+    </script>
+</body>
+</html>
